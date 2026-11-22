@@ -61,10 +61,12 @@ export function buildQuickApplyEmail(input: QuickApplyEmailInput): { subject: st
 
   const footerKa =
     `ეს წერილი მიიღეთ, რადგან მისამართი ${to} მითითებულია ვაკანსიაში „${esc(title)}“. ` +
-    `CV გამოგზავნილია ${jobUp}-ის სწრაფი განაცხადით, კანდიდატის თანხმობით. წერილზე პასუხი პირდაპირ კანდიდატს მიუვა.`;
+    `CV გამოგზავნილია ${jobUp}-ის სწრაფი განაცხადით, კანდიდატის თანხმობით. წერილზე პასუხი პირდაპირ კანდიდატს მიუვა. ` +
+    `ვაკანსია ${jobUp}-ის AI-მ იპოვა ინტერნეტში, სადაც ის საჯაროდ იყო გამოქვეყნებული: Job Up არ აკოპირებს განცხადებებს და არ ითვისებს, ორიგინალი წყარო და მისი უფლებები თქვენ გეკუთვნით.`;
   const footerEn =
     `You received this because ${to} is listed in the vacancy "${esc(title)}". ` +
-    `The CV was sent with ${jobUp} quick apply, with the candidate's consent. Replies go directly to the candidate.`;
+    `The CV was sent with ${jobUp} quick apply, with the candidate's consent. Replies go directly to the candidate. ` +
+    `The vacancy was found by the ${jobUp} AI on the public internet, where it was posted publicly: Job Up does not copy or appropriate listings, and the original source and its rights belong to you.`;
 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1f2937;max-width:600px">
   <p>გამარჯობა,</p>

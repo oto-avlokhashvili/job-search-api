@@ -8,6 +8,7 @@ import { AiMatchedJobsService } from '../ai-matched-jobs/ai-matched-jobs.service
 import { SentJobsService } from '../sent-jobs/sent-jobs.service';
 import { EntitlementService } from '../subscription/entitlement.service';
 import { jobPageUrl } from '../job/public-link';
+import { frontendUrl } from '../hr/interview';
 
 /** Optional parts of a transactional email. Attachments are base64 (small files only: they travel in the queue job). */
 export interface EmailExtras {
@@ -276,6 +277,8 @@ export class EmailService {
       </p>`;
     }
 
+    const siteUrl = frontendUrl();
+
     return `
       <!DOCTYPE html>
       <html>
@@ -307,9 +310,16 @@ export class EmailService {
             </div>
             
             <!-- Footer Info -->
-            <div style="text-align: center; margin-top: 25px; color: #9ca3af; font-size: 12px; line-height: 1.5;">
-              <p style="margin: 0 0 5px 0;">თვენ მიიღეთ ეს მეილი, რადგან დარეგისტრირებული ხართ Job Up პლატფორმაზე.</p>
-              <p style="margin: 0;">&copy; 2026 Job Up. All rights reserved.</p>
+            <div style="text-align: center; margin-top: 25px; color: #9ca3af; font-size: 12px; line-height: 1.6;">
+              <p style="margin: 0 0 8px 0;">ვაკანსიები არ არის ჩვენს მიერ გამოქვეყნებული ან გადაკოპირებული: Job Up-ის AI მათ ინტერნეტში პოულობს, სადაც ისინი გამომქვეყნებლებმა საჯაროდ განათავსეს. სრული აღწერა და განაცხადის პირობები ორიგინალ წყაროზეა, ხოლო ვაკანსიის შინაარსზე პასუხისმგებელია მისი გამომქვეყნებელი. AI-ის შეფასება დამხმარე ინფორმაციაა — დასაქმების გადაწყვეტილებას დამსაქმებელი იღებს.</p>
+              <p style="margin: 0 0 8px 0;">თქვენ მიიღეთ ეს მეილი, რადგან დარეგისტრირებული ხართ Job Up პლატფორმაზე. შეტყობინებების მართვა შეგიძლიათ პროფილში.</p>
+              <p style="margin: 0 0 8px 0;">
+                <a href="${siteUrl}/faq" style="color: #6b7280;">FAQ</a> ·
+                <a href="${siteUrl}/privacy" style="color: #6b7280;">კონფიდენციალურობა</a> ·
+                <a href="${siteUrl}/terms" style="color: #6b7280;">წესები და პირობები</a> ·
+                <a href="mailto:jobup.ge@gmail.com" style="color: #6b7280;">jobup.ge@gmail.com</a>
+              </p>
+              <p style="margin: 0;">&copy; ${new Date().getFullYear()} Job Up. ყველა უფლება დაცულია.</p>
             </div>
           </div>
         </body>
