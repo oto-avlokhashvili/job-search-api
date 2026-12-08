@@ -59,7 +59,11 @@ export class GoogleBrowserService implements OnModuleDestroy {
 
     if (this.idleTimer) clearTimeout(this.idleTimer);
     const context = await this.getContext();
-    const page = await context.newPage();
+    // If the tab can't open, still schedule the close, or Chrome (~300MB) stays up until the next search
+    const page = await context.newPage().catch((error) => {
+      this.scheduleIdleClose();
+      throw error;
+    });
     try {
       // udm=14 is Google's plain "Web" tab: without it Google often drops the
       // site: operator and returns unrelated pages.

@@ -5,7 +5,9 @@ import { JobService } from './job.service';
 import { SCRAPE_QUEUE, ScrapeMergeJobData, ScrapeQueueService, ScrapeSourceJobData } from './scrape-queue.service';
 
 @Processor(SCRAPE_QUEUE, {
-  concurrency: 5, // one slot per source so all sources scrape in parallel
+  // 2 sources at a time instead of all 5: the nightly scrape takes longer, but Node's heap
+  // (and the RAM Railway bills, which stays up after the peak) grows much less
+  concurrency: 2,
   lockDuration: 5 * 60_000,
 })
 export class ScrapeProcessor extends WorkerHost {
