@@ -39,6 +39,9 @@ import { SearchModule } from './search/search.module';
         // Separate key namespace per environment: a local server on the shared Redis must
         // never pick up production jobs (it would send them with the dev bot's token).
         const prefix = configService.get<string>('QUEUE_PREFIX') || process.env.QUEUE_PREFIX || 'bull';
+        // No job sets removeOnFail, so failed jobs used to pile up in Redis forever. Keep the
+        // latest 200 (for a week) to debug with; jobs that set their own options are unaffected.
+        const defaultJobOptions = { removeOnFail: { count: 200, age: 7 * 24 * 3600 } };
         const redisUrl =
           configService.get<string>('REDIS_URL') ||
           process.env.REDIS_URL ||
@@ -52,6 +55,7 @@ import { SearchModule } from './search/search.module';
             const parsed = new URL(redisUrl);
             return {
               prefix,
+              defaultJobOptions,
               connection: {
                 host: parsed.hostname,
                 port: Number(parsed.port) || 6379,
@@ -66,6 +70,7 @@ import { SearchModule } from './search/search.module';
           } catch {
             return {
               prefix,
+              defaultJobOptions,
               connection: {
                 url: redisUrl,
                 maxRetriesPerRequest: null,
@@ -77,6 +82,7 @@ import { SearchModule } from './search/search.module';
 
         return {
           prefix,
+          defaultJobOptions,
           connection: {
             host: configService.get<string>('REDIS_HOST') || process.env.REDIS_HOST || 'localhost',
             port: Number(configService.get<number>('REDIS_PORT') || process.env.REDIS_PORT) || 6379,

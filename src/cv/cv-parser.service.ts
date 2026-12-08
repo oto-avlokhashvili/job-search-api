@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import * as mammoth from 'mammoth';
 
 @Injectable()
 export class CvParserService {
@@ -41,6 +40,8 @@ export class CvParserService {
 }
 
   private async parseDOCX(buffer: Buffer): Promise<string> {
+    // Loaded on first use, not at startup (~15 MB of RAM)
+    const { default: mammoth } = await import('mammoth');
     const result = await mammoth.extractRawText({ buffer });
     return result.value;
   }
