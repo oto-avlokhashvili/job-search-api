@@ -12,7 +12,6 @@ import { CV_SUMMARY_PROMPT_VERSION, CvSummaryDetails } from 'src/cv/dto/cv-summa
 import { GEORGIAN_UNIVERSITIES } from 'src/cv/georgian-universities';
 import { normalizeSummaryFacts } from 'src/cv/summary-facts';
 import { AiMatchedJobsService } from 'src/ai-matched-jobs/ai-matched-jobs.service';
-import mammoth from 'mammoth';
 import { CvParserService } from 'src/cv/cv-parser.service';
 import { EntitlementService } from 'src/subscription/entitlement.service';
 

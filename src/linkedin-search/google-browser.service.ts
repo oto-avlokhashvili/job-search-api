@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
-import { BrowserContext, chromium } from 'playwright';
+// Type-only: Playwright (~70 MB of RAM once loaded) is imported when the browser first launches
+import type { BrowserContext } from 'playwright';
 import * as path from 'path';
 
 export interface GoogleResult {
@@ -58,7 +59,11 @@ export class GoogleBrowserService implements OnModuleDestroy {
 
     if (this.idleTimer) clearTimeout(this.idleTimer);
     const context = await this.getContext();
-    const page = await context.newPage();
+    // If the tab can't open, still schedule the close, or Chrome (~300MB) stays up until the next search
+    const page = await context.newPage().catch((error) => {
+      this.scheduleIdleClose();
+      throw error;
+    });
     try {
       // udm=14 is Google's plain "Web" tab: without it Google often drops the
       // site: operator and returns unrelated pages.
@@ -139,15 +144,15 @@ export class GoogleBrowserService implements OnModuleDestroy {
 
   private getContext(): Promise<BrowserContext> {
     if (!this.context) {
-      this.context = chromium
-        .launchPersistentContext(GOOGLE_PROFILE_DIR, {
+      this.context = import('playwright')
+        .then(({ chromium }) => chromium.launchPersistentContext(GOOGLE_PROFILE_DIR, {
           headless: process.env.GOOGLE_HEADLESS !== 'false',
           channel: process.env.GOOGLE_BROWSER_CHANNEL || 'chromium',
           proxy: this.proxyConfig(),
           locale: 'en-US',
           viewport: { width: 1366, height: 900 },
           args: ['--disable-blink-features=AutomationControlled'],
-        })
+        }))
         .catch((error) => {
           this.context = null;
           this.logger.error(`Failed to launch browser: ${error.message}`);

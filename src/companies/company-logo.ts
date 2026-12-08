@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import sharp from 'sharp';
+// Type-only: sharp is loaded when the first logo is processed, not at startup
+import type sharp from 'sharp';
 import { LogoStatus } from 'src/Entities/company.entity';
 
 /** A logo a scraper saw for a company. */
@@ -88,6 +89,7 @@ export async function processLogo(input: Buffer): Promise<ProcessedLogo | null> 
   // SVG can carry scripts; only raster images are accepted
   if (input.subarray(0, 256).toString('utf8').trimStart().startsWith('<')) return null;
   try {
+    const { default: sharp } = await import('sharp');
     const original = sharp(input, { limitInputPixels: 40_000_000, animated: false }).rotate();
     const meta = await original.metadata();
     if (!meta.width || !meta.height || meta.width < MIN_SIDE || meta.height < MIN_SIDE || meta.format === 'svg') return null;
@@ -114,6 +116,7 @@ async function trimMargins(image: sharp.Sharp, width: number, height: number): P
     if ((info.width >= width && info.height >= height) || info.width < MIN_SIDE || info.height < MIN_SIDE) return image;
     const pad = Math.round(Math.max(info.width, info.height) * 0.06);
     // Materialized: sharp applies extend() after resize() in one pipeline, which would break the sizes
+    const { default: sharp } = await import('sharp');
     const padded = await sharp(data)
       .extend({ top: pad, bottom: pad, left: pad, right: pad, background: { r: 255, g: 255, b: 255, alpha: 0 } })
       .png()
