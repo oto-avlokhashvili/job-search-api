@@ -415,7 +415,7 @@ export class JobService implements OnModuleInit {
    * search for (a query, city, category or "salary shown"), and never more than MAX_SEARCH_RESULTS
    * per search, so the whole table can't be paged through.
    */
-  async findAll(filterDto: FilterJobDto) {
+  async findAll(filterDto: FilterJobDto, options: { descriptionMatches?: boolean } = {}) {
     const { query, page = 1, limit = 10, source, location, publishDate, salary, category } = filterDto;
     const skip = (page - 1) * limit;
     const take = Math.min(limit, MAX_SEARCH_RESULTS - skip);
@@ -433,12 +433,15 @@ export class JobService implements OnModuleInit {
     const qb = this.jobRepo.createQueryBuilder('job');
 
     let hasFilter = false;
+    /** The "title, company or city" condition, kept to tell description-only matches apart afterwards */
+    let headMatch: string | null = null;
 
     if (query && query.trim().length > 0) {
       hasFilter = true;
 
-      // Text is searched only in title, company and location; the description is
-      // searched only for salary amounts ("developer 2000" = developer jobs paying 2000)
+      // Text is searched in title, company and location. The description is searched for salary
+      // amounts ("developer 2000" = developer jobs paying 2000) and, when `descriptionMatches` is on
+      // (the home page search), for the text too: those come after every other match, flagged.
       const { text, amounts } = parseSearchQuery(query);
 
       amounts.forEach((amount, i) => {
@@ -456,14 +459,15 @@ export class JobService implements OnModuleInit {
         });
         const locationMatch = `(${locationConds.join(' OR ')})`;
 
-        qb.andWhere(`(job.vacancy ~* :phraseRegex OR job.company ~* :phraseRegex OR ${locationMatch})`);
+        headMatch = `(job.vacancy ~* :phraseRegex OR job.company ~* :phraseRegex OR ${locationMatch})`;
+        qb.andWhere(options.descriptionMatches ? `(${headMatch} OR job.description ~* :phraseRegex)` : headMatch);
 
-        // Strict tiers: title > company > location, newest first within a tier
+        // Strict tiers: title > company > location > (only if asked) description, newest first within a tier
         qb.orderBy(
           `CASE
             WHEN job.vacancy ~* :phraseRegex THEN 3
             WHEN job.company ~* :phraseRegex THEN 2
-            ELSE 1
+            ${options.descriptionMatches ? `WHEN ${locationMatch} THEN 1\n            ELSE 0` : 'ELSE 1'}
           END`,
           'DESC'
         );
@@ -561,10 +565,25 @@ export class JobService implements OnModuleInit {
       countJobsByPortal(this.jobRepo),
     ]);
 
+    // Which of this page's vacancies matched only in the description (not title, company or city)
+    const descriptionOnly = new Set<number>();
+    if (options.descriptionMatches && headMatch && jobs.length) {
+      const rows = await this.jobRepo
+        .createQueryBuilder('job')
+        .select('job.id', 'id')
+        .where('job.id IN (:...ids)', { ids: jobs.map((job) => job.id) })
+        .andWhere(`NOT ${headMatch}`)
+        .setParameters(qb.getParameters())
+        .getRawMany<{ id: number }>();
+      rows.forEach((row) => descriptionOnly.add(Number(row.id)));
+    }
+
     return {
       // Results are a list of vacancies, not copies of them: no descriptions (the vacancy's modal
       // fetches its own). Server-rendered pages embed this response, so it would end up in their HTML.
-      jobs: jobs.map(({ description: _description, ...job }) => job),
+      jobs: jobs.map(({ description: _description, ...job }) =>
+        options.descriptionMatches ? { ...job, matchedIn: descriptionOnly.has(job.id) ? ('description' as const) : ('title' as const) } : job,
+      ),
       counts: {
         totalRecords,
         // What this search can show, not everything that matched

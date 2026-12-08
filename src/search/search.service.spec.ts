@@ -22,13 +22,14 @@ describe('SearchService', () => {
     const result = await service.search({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში', page: 1, limit: 10 });
     expect(jobService.findAll).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'ბუღალტერი', location: 'ბათუმი', category: 'finance' }),
+      { descriptionMatches: true },
     );
     expect(result.interpreted).toEqual({ keywords: 'ბუღალტერი', city: 'ბათუმი', category: 'finance' });
   });
 
   it("keeps the visitor's own filters over the AI's reading", async () => {
     await service.search({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში', location: 'თბილისი', page: 1, limit: 10 });
-    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ location: 'თბილისი' }));
+    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ location: 'თბილისი' }), { descriptionMatches: true });
   });
 
   it('asks the AI once per sentence', async () => {
@@ -40,7 +41,7 @@ describe('SearchService', () => {
   it('sends short searches straight to the keyword search', async () => {
     await service.search({ query: 'მოლარე', page: 1, limit: 10 });
     expect(aiService.generateJson).not.toHaveBeenCalled();
-    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ query: 'მოლარე' }));
+    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ query: 'მოლარე' }), { descriptionMatches: true });
   });
 
   it('falls back to city and category when the title finds nothing', async () => {
@@ -48,6 +49,7 @@ describe('SearchService', () => {
     const result = await service.search({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში' });
     expect(jobService.findAll).toHaveBeenLastCalledWith(
       expect.objectContaining({ query: undefined, location: 'ბათუმი', category: 'finance' }),
+      { descriptionMatches: true },
     );
     expect(result.jobs).toEqual([{ id: 2 }]);
   });
@@ -55,7 +57,7 @@ describe('SearchService', () => {
   it('searches the raw text when the AI is unavailable', async () => {
     aiService.generateJson.mockResolvedValue(null);
     await service.search({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში' });
-    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში' }));
+    expect(jobService.findAll).toHaveBeenCalledWith(expect.objectContaining({ query: 'მინდა ბუღალტრად ვიმუშაო ბათუმში' }), { descriptionMatches: true });
   });
 
   it('records first-page searches only', async () => {
