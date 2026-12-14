@@ -7,7 +7,7 @@ import { AiMatchedJobsService } from 'src/ai-matched-jobs/ai-matched-jobs.servic
 import { AiService } from 'src/ai/ai.service';
 import { CvService } from 'src/cv/cv.service';
 import { scoreJobForCv } from 'src/cv/public-cv-search.service';
-import { JobService } from 'src/job/job.service';
+import { JobService, SCORING_CANDIDATE_LIMIT } from 'src/job/job.service';
 import { SentJobsService } from 'src/sent-jobs/sent-jobs.service';
 import { UserService } from 'src/user/user.service';
 import { EntitlementService } from 'src/subscription/entitlement.service';
@@ -347,11 +347,14 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
                 return { status: 'skipped', reason: 'no search queries' };
             }
 
-            // 2. Fetch every matching job the user hasn't received yet (no limit: all are scored)
+            // 2. Fetch the most relevant jobs the user hasn't received yet (slim rows, capped:
+            //    full rows of every match per user per day were most of the DB egress bill)
             const sentJobIds = await this.sentJobsService.findAllJobIdsByUserId(user.id);
             const matchingJobs = await this.jobService.findAllByQuery(searchQueries, {
-                limit: null,
+                limit: SCORING_CANDIDATE_LIMIT,
                 excludeIds: sentJobIds,
+                forScoring: true,
+                skillTerms: [...(summary?.primarySkills || []), ...(summary?.secondarySkills || [])],
             });
 
             // 3. Score them like the public site (keyword-based, no AI), keep only strong

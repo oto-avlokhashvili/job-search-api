@@ -282,6 +282,33 @@ describe('JobService', () => {
       expect(queryBuilderMock.limit).toHaveBeenCalledWith(60);
       expect(result).toEqual(mockJobs);
     });
+
+    it('forScoring: selects no description and maps the SQL skill hits back to skill names', async () => {
+      queryBuilderMock.getRawMany.mockResolvedValue([
+        { id: 1, vacancy: 'Frontend Developer', company: 'Acme', skillHits: [0, 2] },
+        { id: 2, vacancy: 'Designer', company: 'Acme', skillHits: [] },
+      ]);
+
+      const result = await service.findAllByQuery(['frontend'], {
+        limit: 300,
+        forScoring: true,
+        skillTerms: ['React', 'react', 'TypeScript', ' Node.js '],
+      });
+
+      const selected = [...queryBuilderMock.select.mock.calls, ...queryBuilderMock.addSelect.mock.calls]
+        .map((c: any[]) => String(c[0]))
+        .join(' ');
+      expect(selected).not.toMatch(/\bjob\.description\b(?! ~\*)/);
+      expect(selected).toContain('array_remove(ARRAY[');
+      expect(queryBuilderMock.getMany).not.toHaveBeenCalled();
+      expect(queryBuilderMock.limit).toHaveBeenCalledWith(300);
+      // Skills deduped case-insensitively: react, typescript, node.js (escaped for the regex)
+      expect(queryBuilderMock.setParameter).toHaveBeenCalledWith('scoreSkill2', expect.stringContaining('node\\.js'));
+      expect(result).toEqual([
+        { id: 1, vacancy: 'Frontend Developer', company: 'Acme', descriptionSkills: ['react', 'node.js'] },
+        { id: 2, vacancy: 'Designer', company: 'Acme', descriptionSkills: [] },
+      ]);
+    });
   });
 
   describe('findOutdated', () => {

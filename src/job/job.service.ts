@@ -147,6 +147,26 @@ export function buildPhraseRegex(query: string): string {
 }
 
 const CURRENCY_WORDS = ['ლარი', 'ლარს', 'ლარამდე', 'ლარ', 'gel', 'lari', '₾', '$', 'usd', 'eur', '€'];
+/** Most candidates the daily alerts / CV search score per user (best SQL relevance first). */
+export const SCORING_CANDIDATE_LIMIT = 300;
+/** Most CV skills checked against descriptions in SQL (each is one regex per returned row). */
+const MAX_SCORING_SKILLS = 40;
+
+/** A job as findAllByQuery({ forScoring: true }) returns it: no description, only the skills found in it. */
+export type ScoringJob = Pick<
+  JobEntity,
+  'id' | 'vacancy' | 'company' | 'location' | 'link' | 'publishDate' | 'deadline' | 'page' | 'companyKey' | 'companyLogo'
+> & {
+  /** The requested skillTerms (lowercased) that the description contains as whole words. */
+  descriptionSkills: string[];
+  /** Characters in the description: a short one is a stub scoring can't judge skills from. */
+  descriptionLength: number;
+};
+
+/** Postgres regex for containsWord's rule: a whole word, Georgian letters counting as word characters. */
+function skillWordRegex(skill: string): string {
+  return `(^|[^a-z0-9Ⴀ-ჿ])${escapeRegex(skill)}($|[^a-z0-9Ⴀ-ჿ])`;
+}
 const SALARY_KEYWORDS = ['ხელფას', 'ანაზღაურებ', 'salary', 'wage', 'compensation'];
 
 /**
@@ -576,8 +596,24 @@ export class JobService implements OnModuleInit {
     };
   }
 
-  /** `limit` defaults to 60; pass null to return every matching job. */
-  async findAllByQuery(query: string | string[], options: { limit?: number | null; excludeIds?: number[] } = {}) {
+  /**
+   * `limit` defaults to 60; pass null to return every matching job.
+   * forScoring: return slim rows (ScoringJob) without the description. Postgres checks skillTerms
+   * against the description and returns only the ones found, in descriptionSkills. Full rows
+   * (whole descriptions) for every user every day were the bulk of the database's egress bill.
+   */
+  async findAllByQuery(
+    query: string | string[],
+    options?: { limit?: number | null; excludeIds?: number[]; forScoring?: false },
+  ): Promise<JobEntity[]>;
+  async findAllByQuery(
+    query: string | string[],
+    options: { limit?: number | null; excludeIds?: number[]; forScoring: true; skillTerms?: string[] },
+  ): Promise<ScoringJob[]>;
+  async findAllByQuery(
+    query: string | string[],
+    options: { limit?: number | null; excludeIds?: number[]; forScoring?: boolean; skillTerms?: string[] } = {},
+  ): Promise<JobEntity[] | ScoringJob[]> {
     const rawQueries = (Array.isArray(query) ? query : [query])
       .filter((q) => typeof q === 'string' && q.trim().length > 0);
 
@@ -594,9 +630,10 @@ export class JobService implements OnModuleInit {
         variants.add(t.replace(/-/g, ''));
         variants.add(t.replace(/-/g, ' '));
       } else {
-        if (t === 'frontend') variants.add('front-end');
-        if (t === 'backend') variants.add('back-end');
-        if (t === 'fullstack') variants.add('full-stack');
+        // Titles spell these several ways, in both scripts ("Front End", "ფრონტენდ დეველოპერი")
+        if (t === 'frontend') ['front-end', 'front end', 'ფრონტენდ', 'ფრონტ-ენდ'].forEach((v) => variants.add(v));
+        if (t === 'backend') ['back-end', 'back end', 'ბექენდ', 'ბეკენდ', 'ბექ-ენდ'].forEach((v) => variants.add(v));
+        if (t === 'fullstack') ['full-stack', 'full stack', 'ფულსტეკ', 'ფულ-სტეკ'].forEach((v) => variants.add(v));
       }
       return Array.from(variants);
     };
@@ -694,7 +731,40 @@ export class JobService implements OnModuleInit {
     qb.addOrderBy('job.id', 'DESC');
     if (options.limit !== null) qb.limit(options.limit ?? 60);
 
-    return qb.getMany();
+    if (!options.forScoring) return qb.getMany();
+
+    // Matching above still runs on the full description inside Postgres, and so does the skill
+    // check below: only the names of the skills found come back, never the description itself.
+    const skills = Array.from(
+      new Set((options.skillTerms ?? []).map((s) => (s || '').trim().toLowerCase()).filter(Boolean)),
+    ).slice(0, MAX_SCORING_SKILLS);
+
+    qb.select('job.id', 'id')
+      .addSelect('job.vacancy', 'vacancy')
+      .addSelect('job.company', 'company')
+      .addSelect('job.location', 'location')
+      .addSelect('job.link', 'link')
+      .addSelect('job.publishDate', 'publishDate')
+      .addSelect('job.deadline', 'deadline')
+      .addSelect('job.page', 'page')
+      .addSelect('job.companyKey', 'companyKey')
+      .addSelect('job.companyLogo', 'companyLogo')
+      .addSelect('COALESCE(LENGTH(job.description), 0)', 'descriptionLength');
+
+    if (skills.length > 0) {
+      // Indexes of the skills the description contains, e.g. {0,3}; same whole-word rule as containsWord
+      const cases = skills.map((skill, i) => {
+        qb.setParameter(`scoreSkill${i}`, skillWordRegex(skill));
+        return `CASE WHEN job.description ~* :scoreSkill${i} THEN ${i} END`;
+      });
+      qb.addSelect(`array_remove(ARRAY[${cases.join(', ')}]::int[], NULL)`, 'skillHits');
+    }
+
+    const rows: (ScoringJob & { skillHits?: number[] | null })[] = await qb.getRawMany();
+    return rows.map(({ skillHits, ...job }) => ({
+      ...job,
+      descriptionSkills: (skillHits ?? []).map((i) => skills[i]),
+    }));
   }
 
   /** Active jobs per category, in JOB_CATEGORIES order, for the filter dropdown. One pass, cached. */
