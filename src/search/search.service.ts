@@ -51,10 +51,12 @@ export class SearchService {
         }
       : filter;
 
-    let result = await this.jobService.findAll(interpreted);
+    // The home page search also reads descriptions: those matches come last, flagged `matchedIn: 'description'`
+    const withDescriptions = { descriptionMatches: true };
+    let result = await this.jobService.findAll(interpreted, withDescriptions);
     // "ბუღალტერი ბათუმში" found nothing by title: the category and city alone still might
     if (intent?.keywords && !result.jobs.length && (interpreted.location || interpreted.category)) {
-      result = await this.jobService.findAll({ ...interpreted, query: undefined });
+      result = await this.jobService.findAll({ ...interpreted, query: undefined }, withDescriptions);
     }
 
     if (text && (filter.page ?? 1) === 1) {
